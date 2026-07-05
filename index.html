@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旅行文案生成器 · Travel Copywriter</title>
+<style>
+/* ===== Reset & Base ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --glass-bg: rgba(255,255,255,0.08);
+  --glass-border: rgba(255,255,255,0.15);
+  --glass-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  --text-primary: #ffffff;
+  --text-secondary: rgba(255,255,255,0.75);
+  --text-muted: rgba(255,255,255,0.5);
+  --accent: #f59e0b;
+  --accent-glow: rgba(245,158,11,0.3);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --transition: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html, body {
+  height: 100%; width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  color: var(--text-primary);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ===== Background Layers ===== */
+.bg-layer {
+  position: fixed; inset: 0; z-index: -2;
+  background-size: cover; background-position: center;
+  opacity: 0; transition: opacity 2s ease-in-out;
+}
+.bg-layer.active { opacity: 1; }
+/* 纯 CSS 渐变 + 轻微动画，零外部依赖，国内秒加载 */
+.bg-layer-gradient {
+  position: fixed; inset: 0; z-index: -3;
+  background: linear-gradient(135deg, #0f2027 0%, #203a43 30%, #2c5364 60%, #1d4d4f 100%);
+  animation: gradientShift 20s ease-in-out infinite;
+}
+@keyframes gradientShift {
+  0%   { filter: hue-rotate(0deg) saturate(1); }
+  25%  { filter: hue-rotate(15deg) saturate(1.1); }
+  50%  { filter: hue-rotate(-10deg) saturate(0.95); }
+  75%  { filter: hue-rotate(5deg) saturate(1.05); }
+  100% { filter: hue-rotate(0deg) saturate(1); }
+}
+
+.bg-overlay {
+  position: fixed; inset: 0; z-index: -1;
+  background: linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.45) 50%, rgba(0,0,0,0.6) 100%);
+}
+
+/* ===== Layout ===== */
+.app-container {
+  min-height: 100vh; display: flex;
+  flex-direction: column; align-items: center;
+  justify-content: center;
+  padding: 24px;
+  transition: var(--transition);
+}
+
+/* ===== Search State ===== */
+.hero-section {
+  text-align: center;
+  max-width: 640px; width: 100%;
+  animation: fadeInUp 0.8s ease-out;
+}
+
+.brand {
+  font-size: clamp(28px, 5vw, 44px);
+  font-weight: 200; letter-spacing: 0.25em;
+  margin-bottom: 8px;
+  text-shadow: 0 2px 20px rgba(0,0,0,0.5);
+}
+.brand-sub {
+  font-size: 14px; color: var(--text-muted);
+  letter-spacing: 0.15em; margin-bottom: 48px;
+}
+
+.search-wrapper {
+  position: relative; margin-bottom: 20px;
+}
+.search-box {
+  width: 100%; padding: 16px 52px 16px 24px;
+  font-size: 17px; color: #fff;
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  border-radius: 50px; outline: none;
+  transition: var(--transition);
+  box-shadow: var(--glass-shadow);
+}
+.search-box::placeholder { color: var(--text-muted); }
+.search-box:focus {
+  border-color: rgba(255,255,255,0.4);
+  box-shadow: 0 8px 40px var(--accent-glow), var(--glass-shadow);
+}
+.search-icon {
+  position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
+  font-size: 20px; pointer-events: none; color: var(--text-muted);
+}
+
+.hot-tags {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  justify-content: center; margin-bottom: 32px;
+}
+.hot-tag {
+  padding: 6px 18px; border-radius: 50px;
+  font-size: 13px; color: var(--text-secondary);
+  background: var(--glass-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
+  cursor: pointer; transition: var(--transition);
+  white-space: nowrap;
+}
+.hot-tag:hover {
+  background: rgba(255,255,255,0.18);
+  border-color: rgba(255,255,255,0.35);
+  color: #fff; transform: translateY(-1px);
+}
+
+.generate-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 14px 48px; font-size: 16px; font-weight: 500;
+  color: #1a1a1a; background: var(--accent);
+  border: none; border-radius: 50px;
+  cursor: pointer; transition: var(--transition);
+  box-shadow: 0 4px 24px var(--accent-glow);
+  letter-spacing: 0.05em;
+}
+.generate-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 36px rgba(245,158,11,0.5);
+}
+.generate-btn:active { transform: scale(0.97); }
+.generate-btn:disabled {
+  opacity: 0.5; cursor: not-allowed; transform: none;
+}
+
+.footer-note {
+  margin-top: 16px; font-size: 12px;
+  color: var(--text-muted); letter-spacing: 0.08em;
+}
+
+/* ===== Settings Button ===== */
+.settings-btn {
+  position: fixed; top: 20px; right: 20px;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--glass-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
+  color: var(--text-secondary); font-size: 18px;
+  cursor: pointer; z-index: 10; transition: var(--transition);
+  display: flex; align-items: center; justify-content: center;
+}
+.settings-btn:hover { background: rgba(255,255,255,0.18); color: #fff; }
+
+/* ===== Modal ===== */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  animation: fadeIn 0.25s ease-out;
+}
+.modal {
+  background: rgba(30,30,40,0.95); backdrop-filter: blur(30px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius); padding: 32px;
+  max-width: 440px; width: 100%;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  animation: scaleIn 0.3s ease-out;
+}
+.modal h3 { font-size: 18px; font-weight: 500; margin-bottom: 20px; }
+.modal label { font-size: 13px; color: var(--text-secondary); display: block; margin-bottom: 6px; }
+.modal input {
+  width: 100%; padding: 12px 16px; font-size: 14px; color: #fff;
+  background: rgba(255,255,255,0.06); border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm); outline: none; margin-bottom: 12px;
+  font-family: monospace; transition: var(--transition);
+}
+.modal input:focus { border-color: var(--accent); }
+.modal-hint { font-size: 12px; color: var(--text-muted); margin-bottom: 20px; line-height: 1.6; }
+.modal-hint a { color: var(--accent); text-decoration: none; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.btn-secondary {
+  padding: 10px 24px; font-size: 14px; border-radius: 50px;
+  background: transparent; border: 1px solid var(--glass-border);
+  color: var(--text-secondary); cursor: pointer; transition: var(--transition);
+}
+.btn-secondary:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.btn-primary {
+  padding: 10px 24px; font-size: 14px; border-radius: 50px;
+  background: var(--accent); border: none; color: #1a1a1a;
+  font-weight: 500; cursor: pointer; transition: var(--transition);
+}
+.btn-primary:hover { box-shadow: 0 4px 20px var(--accent-glow); }
+
+/* ===== Results State ===== */
+.results-container {
+  width: 100%; max-width: 720px; padding-top: 80px;
+  animation: fadeInUp 0.5s ease-out;
+}
+.results-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 24px; flex-wrap: wrap; gap: 12px;
+}
+.results-header .search-mini {
+  flex: 1; min-width: 200px; padding: 10px 20px;
+  font-size: 14px; color: #fff; background: var(--glass-bg);
+  backdrop-filter: blur(20px); border: 1px solid var(--glass-border);
+  border-radius: 50px; outline: none;
+}
+.results-header .search-mini:focus { border-color: rgba(255,255,255,0.4); }
+.results-actions {
+  display: flex; gap: 8px; flex-wrap: wrap;
+}
+.results-actions button {
+  padding: 8px 18px; font-size: 13px; border-radius: 50px;
+  background: var(--glass-bg); backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
+  color: var(--text-secondary); cursor: pointer; transition: var(--transition);
+  white-space: nowrap;
+}
+.results-actions button:hover { background: rgba(255,255,255,0.15); color: #fff; }
+.results-actions button.primary-action {
+  background: var(--accent); border-color: var(--accent);
+  color: #1a1a1a; font-weight: 500;
+}
+
+.result-card {
+  background: var(--glass-bg); backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius); padding: 28px;
+  margin-bottom: 16px;
+  box-shadow: var(--glass-shadow);
+  opacity: 0; transform: translateY(20px);
+  animation: cardIn 0.5s ease-out forwards;
+}
+.result-card:nth-child(1) { animation-delay: 0.05s; }
+.result-card:nth-child(2) { animation-delay: 0.1s; }
+.result-card:nth-child(3) { animation-delay: 0.15s; }
+.result-card:nth-child(4) { animation-delay: 0.2s; }
+.result-card:nth-child(5) { animation-delay: 0.25s; }
+.result-card:nth-child(6) { animation-delay: 0.3s; }
+.result-card:nth-child(7) { animation-delay: 0.35s; }
+.result-card:nth-child(8) { animation-delay: 0.4s; }
+.result-card:nth-child(9) { animation-delay: 0.45s; }
+
+.result-card h2 { font-size: 20px; font-weight: 600; margin-bottom: 12px; }
+.result-card h3 { font-size: 16px; font-weight: 500; color: var(--accent); margin-bottom: 10px; }
+.result-card p { font-size: 15px; line-height: 1.75; color: var(--text-secondary); }
+.result-card ul, .result-card ol { padding-left: 20px; color: var(--text-secondary); line-height: 1.8; }
+.result-card table {
+  width: 100%; border-collapse: collapse; font-size: 14px;
+  color: var(--text-secondary); margin-top: 8px;
+}
+.result-card th {
+  text-align: left; padding: 8px 12px;
+  border-bottom: 1px solid var(--glass-border);
+  color: var(--text-primary); font-weight: 500; font-size: 13px;
+}
+.result-card td {
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.result-card blockquote {
+  border-left: 3px solid var(--accent); padding: 12px 18px;
+  margin: 12px 0; font-style: italic; color: var(--text-secondary);
+  background: rgba(255,255,255,0.03); border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.result-card strong { color: #fff; }
+.result-card code { display: none; }
+
+/* Tags area */
+.tags-area {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px;
+}
+.tag {
+  padding: 5px 14px; font-size: 12px; border-radius: 50px;
+  background: rgba(245,158,11,0.15); color: var(--accent);
+  border: 1px solid rgba(245,158,11,0.25);
+}
+
+/* ===== Loading State ===== */
+.loading-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0,0,0,0.5); backdrop-filter: blur(2px);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 24px;
+}
+.loading-dots { display: flex; gap: 8px; }
+.loading-dots span {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent);
+  animation: bounce 1.2s infinite ease-in-out;
+}
+.loading-dots span:nth-child(2) { animation-delay: 0.15s; }
+.loading-dots span:nth-child(3) { animation-delay: 0.3s; }
+.loading-text { font-size: 15px; color: var(--text-secondary); letter-spacing: 0.05em; }
+
+/* Stream indicator */
+.stream-indicator {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px; font-size: 12px; color: var(--accent);
+  background: rgba(245,158,11,0.1); border-radius: 50px;
+  margin-bottom: 20px;
+}
+.stream-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.2s infinite;
+}
+
+/* ===== Animations ===== */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes bounce {
+  0%, 80%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-12px); }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ===== Toast ===== */
+.toast {
+  position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%);
+  padding: 12px 28px; font-size: 14px;
+  background: rgba(30,30,40,0.95); backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  border-radius: 50px; color: #fff;
+  z-index: 200; animation: fadeInUp 0.3s ease-out, fadeOut 0.3s 2s ease-out forwards;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+}
+@keyframes fadeOut {
+  to { opacity: 0; transform: translateX(-50%) translateY(10px); }
+}
+
+/* ===== Responsive ===== */
+@media (max-width: 640px) {
+  .brand { letter-spacing: 0.15em; }
+  .brand-sub { margin-bottom: 32px; }
+  .search-box { padding: 14px 44px 14px 18px; font-size: 15px; }
+  .result-card { padding: 20px; }
+  .results-header { flex-direction: column; align-items: stretch; }
+  .results-actions { justify-content: center; }
+  .modal { padding: 24px; }
+}
+
+/* ===== Hidden ===== */
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- Background Images -->
+<div class="bg-layer-gradient"></div>
+<div class="bg-layer active" style="background-image: url('https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=1920&q=80');"></div>
+<div class="bg-layer" style="background-image: url('https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=1920&q=80');"></div>
+<div class="bg-layer" style="background-image: url('https://images.unsplash.com/photo-1506197603052-3cc9c3a201bd?auto=format&fit=crop&w=1920&q=80');"></div>
+<div class="bg-layer" style="background-image: url('https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&w=1920&q=80');"></div>
+<div class="bg-layer" style="background-image: url('https://images.unsplash.com/photo-1528360983277-13d401cdc186?auto=format&fit=crop&w=1920&q=80');"></div>
+<div class="bg-layer" style="background-image: url('https://images.unsplash.com/photo-1509316785289-025f5b5f2c6e?auto=format&fit=crop&w=1920&q=80');"></div>
+<div class="bg-layer" style="background-image: url('https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1920&q=80');"></div>
+<div class="bg-layer" style="background-image: url('https://images.unsplash.com/photo-1505118380757-91f5f5632e43?auto=format&fit=crop&w=1920&q=80');"></div>
+<div class="bg-overlay"></div>
+
+<!-- Settings Button -->
+<button class="settings-btn" id="settingsBtn" title="设置 API Key">⚙️</button>
+
+<!-- ===== Main App ===== -->
+<div class="app-container" id="appContainer">
+
+  <!-- Hero / Search State -->
+  <div class="hero-section" id="heroSection">
+    <h1 class="brand">🌍 旅 行 文 案 生 成 器</h1>
+    <p class="brand-sub">输入目的地，AI 为你写出小红书爆款旅游攻略</p>
+    <div class="search-wrapper">
+      <input
+        class="search-box" id="searchInput"
+        type="text"
+        placeholder="输入你想去的地方，如「大理 3天2夜」…"
+        autocomplete="off"
+      >
+      <span class="search-icon">⌘</span>
+    </div>
+    <div class="hot-tags">
+      <span class="hot-tag" data-dest="大理 3天2夜">🏔️ 大理</span>
+      <span class="hot-tag" data-dest="新疆伊犁 7天 夏日草原">🌿 新疆伊犁</span>
+      <span class="hot-tag" data-dest="日本京都 4天 秋天红叶">🍁 京都</span>
+      <span class="hot-tag" data-dest="重庆 3天 特种兵">🌆 重庆</span>
+      <span class="hot-tag" data-dest="冰岛 7天 极光">🌌 冰岛</span>
+      <span class="hot-tag" data-dest="成都 3天 美食之旅">🐼 成都</span>
+    </div>
+    <button class="generate-btn" id="generateBtn">
+      ⚡ AI 生成文案
+    </button>
+    <p class="footer-note">由 DeepSeek 驱动 · 即时出文 · 打字机渲染</p>
+  </div>
+
+  <!-- Results State (hidden by default) -->
+  <div class="results-container hidden" id="resultsContainer">
+    <div class="results-header">
+      <input class="search-mini" id="searchMini" type="text" placeholder="换个目的地…">
+      <div class="results-actions">
+        <button id="regenerateBtn">🔄 重新生成</button>
+        <button id="styleBtn">🎨 换风格</button>
+        <button class="primary-action" id="copyBtn">📋 复制全文</button>
+      </div>
+    </div>
+    <div id="streamBadge" class="stream-indicator hidden">
+      <span class="stream-dot"></span> AI 正在书写中…
+    </div>
+    <div id="resultsContent"></div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div class="loading-overlay hidden" id="loadingOverlay">
+    <div class="loading-dots"><span></span><span></span><span></span></div>
+    <p class="loading-text" id="loadingText">正在搜罗目的地的绝美机位…</p>
+  </div>
+
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay hidden" id="settingsModal">
+  <div class="modal">
+    <h3>⚙️ 设置 API Key</h3>
+    <label for="apiKeyInput">DeepSeek API Key</label>
+    <input id="apiKeyInput" type="password" placeholder="sk-...">
+    <p class="modal-hint">
+      密钥仅保存在你的浏览器本地，不会上传到任何服务器。
+      <a href="https://platform.deepseek.com/api_keys" target="_blank">获取 DeepSeek API Key →</a>
+    </p>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="modalCancel">取消</button>
+      <button class="btn-primary" id="modalSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Style Picker Modal -->
+<div class="modal-overlay hidden" id="styleModal">
+  <div class="modal">
+    <h3>🎨 选择文案风格</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;" id="styleOptions">
+      <button class="btn-secondary style-option" data-style="治愈系">🌿 治愈系（默认）</button>
+      <button class="btn-secondary style-option" data-style="特种兵">⚡ 特种兵</button>
+      <button class="btn-secondary style-option" data-style="躺平度假">🏖️ 躺平度假</button>
+      <button class="btn-secondary style-option" data-style="亲子">👨‍👩‍👧 亲子</button>
+      <button class="btn-secondary style-option" data-style="情侣">💑 情侣</button>
+      <button class="btn-secondary style-option" data-style="一人游">🚶 一人游</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="styleCancel">取消</button>
+      <button class="btn-primary" id="styleApply">应用</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   Travel Copywriter — 旅游文案生成器
+   ================================================================ */
+
+// ── 协议检测：必须通过 http:// 访问，不能直接打开文件 ──────
+if (window.location.protocol === 'file:') {
+  document.body.innerHTML = `
+    <div style="
+      min-height:100vh;display:flex;align-items:center;justify-content:center;
+      background:#1a1a2e;color:#fff;font-family:sans-serif;text-align:center;padding:24px;
+    ">
+      <div style="max-width:480px;">
+        <h1 style="font-size:48px;margin-bottom:16px;">🔧</h1>
+        <h2 style="font-weight:200;letter-spacing:0.1em;margin-bottom:24px;">请通过服务器访问</h2>
+        <div style="background:rgba(255,255,255,0.06);border-radius:12px;padding:24px;margin-bottom:24px;text-align:left;">
+          <p style="color:#f59e0b;font-weight:bold;margin-bottom:12px;">⚠️ 你正在以文件方式打开此页面</p>
+          <p style="color:rgba(255,255,255,0.7);line-height:1.8;font-size:14px;">
+            请改为在终端执行以下命令：<br><br>
+            <code style="
+              display:block;background:rgba(0,0,0,0.4);padding:12px 16px;
+              border-radius:8px;color:#4ade80;font-size:15px;margin:8px 0;
+            ">cd travel-copywriter<br>npm start</code><br>
+            然后打开 <strong style="color:#f59e0b;">http://localhost:3456</strong>
+          </p>
+        </div>
+      </div>
+    </div>`;
+  throw new Error('Must be served via http://');
+}
+
+// ── DOM refs ──────────────────────────────────────────────
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+
+const heroSection    = $('#heroSection');
+const resultsCont    = $('#resultsContainer');
+const resultsContent = $('#resultsContent');
+const loadingOverlay = $('#loadingOverlay');
+const loadingText    = $('#loadingText');
+const streamBadge    = $('#streamBadge');
+const searchInput    = $('#searchInput');
+const searchMini     = $('#searchMini');
+const generateBtn    = $('#generateBtn');
+const copyBtn        = $('#copyBtn');
+const regenerateBtn  = $('#regenerateBtn');
+const styleBtn       = $('#styleBtn');
+const settingsBtn    = $('#settingsBtn');
+const settingsModal  = $('#settingsModal');
+const styleModal     = $('#styleModal');
+const apiKeyInput    = $('#apiKeyInput');
+
+// ── State ─────────────────────────────────────────────────
+let apiKey = localStorage.getItem('travel_copywriter_api_key') || '';
+let currentStyle = localStorage.getItem('travel_copywriter_style') || '治愈系';
+let currentQuery = '';
+let abortController = null;
+let accumulatedText = '';
+
+// Init API key input
+if (apiKey) apiKeyInput.value = apiKey;
+
+// ── Background rotation ──────────────────────────────────
+const bgLayers = $$('.bg-layer');
+let bgIndex = 0;
+const BG_INTERVAL = 10000; // 10s
+
+function rotateBg() {
+  bgLayers[bgIndex].classList.remove('active');
+  bgIndex = (bgIndex + 1) % bgLayers.length;
+  bgLayers[bgIndex].classList.add('active');
+}
+setInterval(rotateBg, BG_INTERVAL);
+
+// ── Loading messages rotation ────────────────────────────
+const loadingMessages = [
+  '正在搜罗目的地的绝美机位…',
+  '正在打探当地人的私藏美食…',
+  '正在整理最佳出片时间和机位…',
+  '正在捋一条不走回头路的路线…',
+  '正在码字，马上就好…',
+  '正在挖避坑指南，不让你踩雷…',
+];
+let loadingMsgIdx = 0;
+let loadingMsgTimer = null;
+
+function startLoadingMessages() {
+  loadingMsgIdx = 0;
+  loadingText.textContent = loadingMessages[0];
+  loadingMsgTimer = setInterval(() => {
+    loadingMsgIdx = (loadingMsgIdx + 1) % loadingMessages.length;
+    loadingText.textContent = loadingMessages[loadingMsgIdx];
+  }, 2000);
+}
+function stopLoadingMessages() {
+  clearInterval(loadingMsgTimer);
+  loadingMsgTimer = null;
+}
+
+// ── Toast ─────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2400);
+}
+
+// ── API Key modal ─────────────────────────────────────────
+settingsBtn.addEventListener('click', () => {
+  apiKeyInput.value = apiKey;
+  settingsModal.classList.remove('hidden');
+});
+$('#modalCancel').addEventListener('click', () => settingsModal.classList.add('hidden'));
+$('#modalSave').addEventListener('click', () => {
+  apiKey = apiKeyInput.value.trim();
+  if (apiKey) {
+    localStorage.setItem('travel_copywriter_api_key', apiKey);
+    settingsModal.classList.add('hidden');
+    showToast('✅ API Key 已保存');
+  } else {
+    localStorage.removeItem('travel_copywriter_api_key');
+    settingsModal.classList.add('hidden');
+    showToast('API Key 已清除');
+  }
+});
+settingsModal.addEventListener('click', e => {
+  if (e.target === settingsModal) settingsModal.classList.add('hidden');
+});
+
+// ── Style modal ───────────────────────────────────────────
+styleBtn.addEventListener('click', () => {
+  $$('#styleOptions .style-option').forEach(btn => {
+    if (btn.dataset.style === currentStyle) {
+      btn.style.borderColor = 'var(--accent)';
+      btn.style.color = 'var(--accent)';
+    } else {
+      btn.style.borderColor = 'var(--glass-border)';
+      btn.style.color = 'var(--text-secondary)';
+    }
+  });
+  styleModal.classList.remove('hidden');
+});
+$('#styleCancel').addEventListener('click', () => styleModal.classList.add('hidden'));
+$('#styleApply').addEventListener('click', () => {
+  const selected = $('#styleOptions .style-option[style*="var(--accent)"]');
+  if (selected) currentStyle = selected.dataset.style;
+  localStorage.setItem('travel_copywriter_style', currentStyle);
+  styleModal.classList.add('hidden');
+  showToast(`🎨 风格已切换为：${currentStyle}`);
+});
+$$('#styleOptions .style-option').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('#styleOptions .style-option').forEach(b => {
+      b.style.borderColor = 'var(--glass-border)';
+      b.style.color = 'var(--text-secondary)';
+    });
+    btn.style.borderColor = 'var(--accent)';
+    btn.style.color = 'var(--accent)';
+  });
+});
+styleModal.addEventListener('click', e => {
+  if (e.target === styleModal) styleModal.classList.add('hidden');
+});
+
+// ── Navigation: search → results / results → search ────────
+function showResults() {
+  heroSection.classList.add('hidden');
+  resultsCont.classList.remove('hidden');
+  // Re-trigger card animations
+  $$('.result-card').forEach(c => {
+    c.style.animation = 'none';
+    c.offsetHeight; // force reflow
+    c.style.animation = '';
+  });
+}
+function showHero() {
+  resultsCont.classList.add('hidden');
+  heroSection.classList.remove('hidden');
+  resultsContent.innerHTML = '';
+  streamBadge.classList.add('hidden');
+}
+
+// ── Build system prompt from skill content ─────────────────
+function buildSystemPrompt() {
+  return `你是一个资深的小红书旅游博主，擅长撰写高互动、高收藏的旅游攻略文案。
+
+## 文案风格
+你要写出治愈、温暖、有网感的文案。核心口诀：**标题要撩，正文要实，排版要碎，结尾要抛钩子。**
+
+## 输出结构（按顺序使用 Markdown 输出）
+
+### 1. 标题
+一句诗意钩子 + 实用关键词（目的地+天数+预算），用「｜」连接两个部分。
+
+### 2. 开篇金句
+引用当地谚语、歌词或一句有画面感的描述，emoji点缀。
+
+### 3. 路线安排（Day by Day）
+每天用 **Day N：主题** 格式，按时间线列出关键点位，每个点位一句话加emoji。
+
+### 4. 出片圣地
+用Markdown表格：地点 | 最佳拍摄时间 | 出片指数（⭐1-5），精选4-5个点位。
+
+### 5. 不踩雷美食
+5-8个推荐，格式：**店名/菜品**：一句话描述+价格/口味细节。
+
+### 6. 避雷Tips
+用❌标记坑点和✅标记必做，5-8条，每条一句话。
+
+### 7. 住宿建议
+按需求分2-3类，每类一句话推荐区域+理由。
+
+### 8. 结尾钩子
+一句有共鸣的金句，排版成引用块 > 💭 ...
+
+### 9. 标签区
+8-12个标签用#分隔，从大到小排列。
+
+## 写作规则
+- 口语化：用"绝了"、"按头安利"、"闭眼冲"、"谁懂啊"等小红书常用语，适度不堆砌
+- emoji密度：每2-3行至少一个emoji做视觉锚点
+- 真实感：加入具体价格、时间点、个人体验细节
+- 善用Markdown排版：粗体、表格、分割线、引用块
+- 克制煽情：治愈但不矫情，有用但不干巴
+- 适配目的地：海边用🌊🐚，山城用⛰️🌿，古城用🏮🎋，异国用✈️🌍`;
+}
+
+// ── Build user message ────────────────────────────────────
+function buildUserMessage(query) {
+  const now = new Date();
+  const season = getSeason(now.getMonth());
+  return `请为「${query}」写一篇小红书风格的旅游攻略文案。
+
+当前季节参考：${season}
+文案风格：${currentStyle}
+
+请严格按照输出结构的9个模块完整输出。输出使用Markdown格式，方便前端渲染。`;
+}
+
+function getSeason(month) {
+  if (month >= 2 && month <= 4) return '春季';
+  if (month >= 5 && month <= 7) return '夏季';
+  if (month >= 8 && month <= 10) return '秋季';
+  return '冬季';
+}
+
+// ── API Call (via local backend proxy) ───────────────────
+async function generateCopy(query) {
+  if (!apiKey) {
+    settingsModal.classList.remove('hidden');
+    apiKeyInput.focus();
+    throw new Error('请先设置 API Key');
+  }
+
+  abortController = new AbortController();
+  accumulatedText = '';
+
+  // 通过本地 Node.js 后端代理，避免浏览器 CORS 限制
+  const response = await fetch('/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      query: query,
+      style: currentStyle,
+      apiKey: apiKey,
+      model: 'deepseek-chat',
+    }),
+    signal: abortController.signal,
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `请求失败 (${response.status})`);
+  }
+
+  const data = await response.json();
+  accumulatedText = data.text || '';
+
+  // 模拟打字机流式渲染效果
+  await typewriterRender(accumulatedText);
+
+  return accumulatedText;
+}
+
+// ── 打字机效果渲染 ────────────────────────────────────────
+async function typewriterRender(fullText) {
+  const CHUNK_SIZE = 15; // 每次显示的字数
+  let displayed = 0;
+
+  return new Promise(resolve => {
+    function tick() {
+      if (displayed >= fullText.length) {
+        resolve();
+        return;
+      }
+      displayed = Math.min(displayed + CHUNK_SIZE, fullText.length);
+      renderLive(fullText.slice(0, displayed));
+      requestAnimationFrame(() => setTimeout(tick, 20));
+    }
+    tick();
+  });
+}
+
+// ── Render live (streaming) ───────────────────────────────
+function renderLive(text) {
+  const html = markdownToHtml(text);
+  resultsContent.innerHTML = html;
+  // Scroll to bottom for live feeling, but not too aggressively
+  if (resultsContent.lastElementChild) {
+    resultsContent.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }
+}
+
+// ── Simple markdown → HTML converter ──────────────────────
+function markdownToHtml(md) {
+  let html = md;
+
+  // Headings
+  html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^# (.+)$/gm, '<h2>$1</h2>');
+
+  // Bold
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+  // Tables — split into cards
+  html = html.replace(/(\|.+\|[\s\S]*?\n)(?=\n|$)/g, (match) => {
+    const rows = match.trim().split('\n').filter(r => r.includes('|'));
+    if (rows.length < 2) return match;
+    const headerRow = rows[0];
+    const dataRows = rows.slice(2); // skip separator
+    const headers = headerRow.split('|').filter(Boolean).map(h => h.trim());
+    let table = '<table><thead><tr>';
+    headers.forEach(h => { table += `<th>${h}</th>`; });
+    table += '</tr></thead><tbody>';
+    dataRows.forEach(row => {
+      const cells = row.split('|').filter(Boolean).map(c => c.trim());
+      table += '<tr>';
+      cells.forEach(c => { table += `<td>${c}</td>`; });
+      table += '</tr>';
+    });
+    table += '</tbody></table>';
+    return table;
+  });
+
+  // Blockquotes
+  html = html.replace(/^> (.+)$/gm, '<blockquote>$1</blockquote>');
+
+  // Horizontal rules
+  html = html.replace(/^---$/gm, '<hr style="border:none;border-top:1px solid var(--glass-border);margin:16px 0;">');
+
+  // Unordered lists
+  html = html.replace(/^[\s]*[-*] (.+)$/gm, '<li>$1</li>');
+  html = html.replace(/((?:<li>.*<\/li>\n?)+)/g, '<ul>$1</ul>');
+
+  // Ordered lists
+  html = html.replace(/^\d+\.\s+(.+)$/gm, '<li>$1</li>');
+
+  // Tags line (line starting with #tag #tag ...)
+  html = html.replace(/^(#[^\s#]+(\s+#[^\s#]+)*)$/gm, (match) => {
+    const tags = match.split(/\s+/).filter(t => t.startsWith('#'));
+    return '<div class="tags-area">' + tags.map(t => `<span class="tag">${t}</span>`).join('') + '</div>';
+  });
+
+  // Clean up — wrap consecutive non-tag text in <p>
+  html = html.replace(/\n{2,}/g, '</p><p>');
+  html = '<p>' + html + '</p>';
+  // Remove empty <p>
+  html = html.replace(/<p>\s*<\/p>/g, '');
+  // Remove nested <p> inside blocks
+  html = html.replace(/<(h[23]|table|ul|ol|blockquote|div)[^>]*>[\s\S]*?<\/\1>/g, match => {
+    return match.replace(/<\/?p>/g, '');
+  });
+
+  // Wrap sections in cards
+  return wrapInCards(html);
+}
+
+function wrapInCards(html) {
+  // Split by <h2> to create cards
+  const parts = html.split(/(?=<h2>)/);
+  return parts.map(part => {
+    const trimmed = part.trim();
+    if (!trimmed) return '';
+    return `<div class="result-card">${trimmed}</div>`;
+  }).join('');
+}
+
+// ── Render final ──────────────────────────────────────────
+function renderFinal(text) {
+  const html = markdownToHtml(text);
+  resultsContent.innerHTML = html;
+  streamBadge.classList.add('hidden');
+}
+
+// ── Run generation ────────────────────────────────────────
+async function runGeneration(query) {
+  if (!query.trim()) {
+    showToast('请输入目的地');
+    return;
+  }
+
+  currentQuery = query.trim();
+
+  // Check API key
+  if (!apiKey) {
+    settingsModal.classList.remove('hidden');
+    apiKeyInput.focus();
+    return;
+  }
+
+  // Show loading
+  loadingOverlay.classList.remove('hidden');
+  startLoadingMessages();
+  showResults();
+  resultsContent.innerHTML = '';
+  streamBadge.classList.add('hidden');
+
+  try {
+    // Start streaming
+    loadingOverlay.classList.add('hidden');
+    stopLoadingMessages();
+    streamBadge.classList.remove('hidden');
+    resultsContent.innerHTML = '<div class="result-card"><p style="color:var(--text-muted);text-align:center;">AI 正在书写…请稍候 ✨</p></div>';
+
+    await generateCopy(currentQuery);
+
+    renderFinal(accumulatedText);
+    streamBadge.classList.add('hidden');
+
+    // Update search mini
+    searchMini.value = currentQuery;
+  } catch (err) {
+    loadingOverlay.classList.add('hidden');
+    stopLoadingMessages();
+    streamBadge.classList.add('hidden');
+
+    if (err.name === 'AbortError') {
+      if (accumulatedText) {
+        renderFinal(accumulatedText);
+      } else {
+        resultsContent.innerHTML = '<div class="result-card"><p style="color:var(--text-muted);text-align:center;">已取消生成</p></div>';
+      }
+    } else if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
+      resultsContent.innerHTML = `
+        <div class="result-card" style="text-align:center;">
+          <p style="font-size:40px;margin-bottom:12px;">🔌</p>
+          <h3 style="color:#f87171;">无法连接到服务</h3>
+          <p style="color:var(--text-muted);margin-top:8px;">请确认已执行 <code style="background:rgba(0,0,0,0.3);padding:2px 8px;border-radius:4px;">npm start</code> 启动后端</p>
+          <p style="color:var(--text-muted);">并确保访问地址是 <strong style="color:var(--accent);">http://localhost:3456</strong></p>
+        </div>`;
+    } else {
+      resultsContent.innerHTML = `<div class="result-card"><p style="color:#f87171;">❌ ${err.message}</p></div>`;
+    }
+  }
+}
+
+// ── Event listeners ───────────────────────────────────────
+generateBtn.addEventListener('click', () => runGeneration(searchInput.value));
+searchInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') runGeneration(searchInput.value);
+});
+searchMini.addEventListener('keydown', e => {
+  if (e.key === 'Enter') runGeneration(searchMini.value);
+});
+regenerateBtn.addEventListener('click', () => runGeneration(currentQuery));
+
+// Hot tags
+$$('.hot-tag').forEach(tag => {
+  tag.addEventListener('click', () => {
+    searchInput.value = tag.dataset.dest;
+    runGeneration(tag.dataset.dest);
+  });
+});
+
+// Copy button
+copyBtn.addEventListener('click', () => {
+  const cards = $$('.result-card');
+  let text = '';
+  cards.forEach(card => {
+    // Extract plain text from card
+    text += card.innerText + '\n\n';
+  });
+  text = text.trim();
+  if (!text) { showToast('没有可复制的内容'); return; }
+
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('📋 文案已复制到剪贴板！');
+  }).catch(() => {
+    // Fallback
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+    showToast('📋 文案已复制到剪贴板！');
+  });
+});
+
+// Close modals on Escape
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (!settingsModal.classList.contains('hidden')) settingsModal.classList.add('hidden');
+    if (!styleModal.classList.contains('hidden')) styleModal.classList.add('hidden');
+  }
+});
+
+// ── First-run: prompt for API key ─────────────────────────
+if (!apiKey) {
+  setTimeout(() => {
+    settingsModal.classList.remove('hidden');
+    apiKeyInput.focus();
+  }, 800);
+}
+
+console.log('🌍 旅行文案生成器已就绪');
+console.log('   - 8张景点摄影 + CSS渐变背景');
+console.log('   - DeepSeek API 驱动');
+console.log('   - 小红书风格 Markdown 渲染');
+console.log('   - 点击 ⚙️ 设置 DeepSeek API Key');
+</script>
+</body>
+</html>
