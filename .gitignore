@@ -3,3 +3,10 @@ server.js
 package.json
 package-lock.json
 vercel.json
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
