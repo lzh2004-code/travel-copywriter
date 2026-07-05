@@ -724,7 +724,9 @@ function getSeason(month) {
   return '冬季';
 }
 
-// ── API Call (via local backend proxy) ───────────────────
+// ── API Call (直连 DeepSeek，浏览器 CORS 已支持) ──────────
+const DEEPSEEK_API = 'https://api.deepseek.com/v1/chat/completions';
+
 async function generateCopy(query) {
   if (!apiKey) {
     settingsModal.classList.remove('hidden');
@@ -735,26 +737,32 @@ async function generateCopy(query) {
   abortController = new AbortController();
   accumulatedText = '';
 
-  // 通过本地 Node.js 后端代理，避免浏览器 CORS 限制
-  const response = await fetch('/api/generate', {
+  const response = await fetch(DEEPSEEK_API, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`,
+    },
     body: JSON.stringify({
-      query: query,
-      style: currentStyle,
-      apiKey: apiKey,
       model: 'deepseek-chat',
+      max_tokens: 4096,
+      temperature: 0.8,
+      messages: [
+        { role: 'system', content: buildSystemPrompt() },
+        { role: 'user', content: buildUserMessage(query) },
+      ],
     }),
     signal: abortController.signal,
   });
 
   if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(err.error || `请求失败 (${response.status})`);
+    const errBody = await response.json().catch(() => ({}));
+    const msg = errBody.error?.message || `API 返回 ${response.status}`;
+    throw new Error(msg);
   }
 
   const data = await response.json();
-  accumulatedText = data.text || '';
+  accumulatedText = data.choices?.[0]?.message?.content || '';
 
   // 模拟打字机流式渲染效果
   await typewriterRender(accumulatedText);
